@@ -1,112 +1,70 @@
 package com.fatec.solarispower.ui.screens
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation // Importe correto aqui
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
+import com.fatec.solarispower.model.Usuario
 
 @Composable
-fun RegisterScreen(onCadastroSucesso: () -> Unit) {
-    var nome by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+fun RegisterScreen(navController: NavController, usuarioLogado: Usuario?, onSucesso: (Usuario) -> Unit) {
+    var isLogin by remember { mutableStateOf(usuarioLogado == null) }
+    var tabIndex by remember { mutableStateOf(if (usuarioLogado?.tipo == "vendedor") 1 else 0) }
+
+    // Estados dos campos
+    var nome by remember { mutableStateOf(usuarioLogado?.nome ?: "") }
+    var iden by remember { mutableStateOf(usuarioLogado?.identificador ?: "") }
+    var email by remember { mutableStateOf(usuarioLogado?.email ?: "") }
+    var tel by remember { mutableStateOf(usuarioLogado?.telefone ?: "") }
     var senha by remember { mutableStateOf("") }
-    var senhaVisivel by remember { mutableStateOf(false) }
-    var erroSenha by remember { mutableStateOf("") }
 
-    // Sua lógica de Regex mantida: 1 Maiúscula e 1 Especial
-    val senhaValida = remember(senha) {
-        val regex = "^(?=.*[A-Z])(?=.*[@$!%*?&]).+$".toRegex()
-        regex.containsMatchIn(senha)
-    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TabRow(selectedTabIndex = if (isLogin) 0 else tabIndex + 1) {
+            Tab(selected = isLogin, onClick = { isLogin = true }, text = { Text("Entrar") })
+            Tab(selected = !isLogin && tabIndex == 0, onClick = { isLogin = false; tabIndex = 0 }, text = { Text("Cliente") })
+            Tab(selected = !isLogin && tabIndex == 1, onClick = { isLogin = false; tabIndex = 1 }, text = { Text("Vendedor") })
+        }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = "Cadastro de Clientes", // Atualizado conforme sua preferência
-            style = MaterialTheme.typography.headlineMedium
-        )
+        Column(Modifier.padding(20.dp)) {
+            Text(if(isLogin) "Acesse sua conta" else "Novo Cadastro", style = MaterialTheme.typography.h5)
+            Spacer(Modifier.height(10.dp))
 
-        Spacer(Modifier.height(16.dp))
+            if (!isLogin) {
+                OutlinedTextField(value = nome, onValueChange = { nome = it }, label = { Text("Nome Completo / Razão Social") }, modifier = Modifier.fillMaxWidth())
+            }
 
-        // Campo Nome
-        OutlinedTextField(
-            value = nome,
-            onValueChange = { nome = it },
-            label = { Text("Nome Completo") },
-            modifier = Modifier.fillMaxWidth(),
-            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) }
-        )
+            OutlinedTextField(
+                value = iden,
+                onValueChange = { if (it.length <= if(tabIndex == 1) 14 else 11) iden = it },
+                label = { Text(if(tabIndex == 1) "CNPJ (14 números)" else "CPF (11 números)") },
+                modifier = Modifier.fillMaxWidth()
+            )
 
-        Spacer(Modifier.height(8.dp))
+            if (!isLogin) {
+                OutlinedTextField(value = tel, onValueChange = { if(it.length <= 11) tel = it }, label = { Text("Contato / Telefone") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("E-mail") }, modifier = Modifier.fillMaxWidth())
+            }
 
-        // Campo E-mail
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it },
-            label = { Text("E-mail") },
-            modifier = Modifier.fillMaxWidth(),
-            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
-        )
+            OutlinedTextField(value = senha, onValueChange = { senha = it }, label = { Text("Senha") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
 
-        Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    val tipo = if(tabIndex == 1) "vendedor" else "cliente"
+                    onSucesso(Usuario(nome, iden, email, tel, senha, tipo))
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                enabled = iden.isNotEmpty() && senha.isNotEmpty()
+            ) {
+                Text(if(usuarioLogado != null) "ATUALIZAR MEUS DADOS" else if(isLogin) "ENTRAR" else "CONFIRMAR CADASTRO")
+            }
 
-        // Campo Senha (ONDE ESTAVA O ERRO DE SINCRONIZAÇÃO)
-        OutlinedTextField(
-            value = senha,
-            onValueChange = {
-                senha = it
-                // Validação em tempo real
-                val regex = "^(?=.*[A-Z])(?=.*[@$!%*?&]).+$".toRegex()
-                erroSenha = if (!regex.containsMatchIn(it) && it.isNotEmpty()) {
-                    "Use 1 letra MAIÚSCULA e 1 símbolo (@#$%)"
-                } else ""
-            },
-            label = { Text("Senha") },
-            modifier = Modifier.fillMaxWidth(),
-            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-            // AQUI ESTÁ A CORREÇÃO: PasswordVisualTransformation
-            visualTransformation = if (senhaVisivel) VisualTransformation.None else PasswordVisualTransformation(),
-            trailingIcon = {
-                IconButton(onClick = { senhaVisivel = !senhaVisivel }) {
-                    Icon(
-                        imageVector = if (senhaVisivel) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                        contentDescription = "Alternar visibilidade"
-                    )
-                }
-            },
-            isError = erroSenha.isNotEmpty(),
-            supportingText = {
-                if (erroSenha.isNotEmpty()) {
-                    Text(text = erroSenha, color = MaterialTheme.colorScheme.error)
-                }
-            },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        // Botão Finalizar
-        Button(
-            onClick = { onCadastroSucesso() },
-            modifier = Modifier.fillMaxWidth(),
-            // Habilita apenas se a senha for válida e o nome não estiver vazio
-            enabled = senhaValida && nome.isNotEmpty()
-        ) {
-            Text("Finalizar Cadastro")
+            Text("Dica: Use botões abaixo para navegar entre as telas.", style = MaterialTheme.typography.caption, color = Color.Gray)
         }
     }
 }

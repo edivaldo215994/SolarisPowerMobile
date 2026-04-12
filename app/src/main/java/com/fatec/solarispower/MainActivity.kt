@@ -4,13 +4,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.*
-import com.fatec.solarispower.model.ItemCarrinho
+import com.fatec.solarispower.model.*
 import com.fatec.solarispower.ui.screens.*
 
 class MainActivity : ComponentActivity() {
@@ -18,95 +18,136 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val navController = rememberNavController()
-            // mutableStateListOf é excelente, mas precisa de substituição de objeto para disparar a UI
             val carrinho = remember { mutableStateListOf<ItemCarrinho>() }
-            var estaLogado by remember { mutableStateOf(false) }
+            var usuarioLogado by remember { mutableStateOf<Usuario?>(null) }
 
             Scaffold(
                 bottomBar = {
-                    NavigationBar {
-                        val navBackStackEntry by navController.currentBackStackEntryAsState()
-                        val currentRoute = navBackStackEntry?.destination?.route
-
-                        NavigationBarItem(
-                            icon = { Icon(Icons.Default.Home, "Vitrine") },
-                            label = { Text("Vitrine") },
-                            selected = currentRoute == "home",
-                            onClick = { navController.navigate("home") }
-                        )
-                        NavigationBarItem(
-                            icon = { Icon(Icons.Default.Info, "Sobre") },
-                            label = { Text("Sobre") },
-                            selected = currentRoute == "sobre",
-                            onClick = { navController.navigate("sobre") }
-                        )
-                        NavigationBarItem(
-                            icon = { Icon(Icons.Default.ContactSupport, "Contatos") },
-                            label = { Text("Contatos") },
-                            selected = currentRoute == "contato",
-                            onClick = { navController.navigate("contato") }
-                        )
-                        NavigationBarItem(
-                            icon = { Icon(Icons.Default.ShoppingCart, "Carrinho") },
-                            label = { Text("Carrinho") },
-                            selected = currentRoute == "carrinho",
-                            onClick = {
-                                if (estaLogado) navController.navigate("carrinho")
-                                else navController.navigate("cadastro")
+                    // A barra inferior só aparece se o usuário NÃO for um vendedor logado
+                    // Vendedores geralmente usam uma navegação restrita aos pedidos
+                    if (usuarioLogado?.tipo != "vendedor") {
+                        BottomNavigation {
+                            BottomNavigationItem(
+                                icon = { Icon(Icons.Default.Home, "") },
+                                label = { Text("Vitrine") },
+                                selected = false, // Você pode implementar lógica de 'currentDestination' aqui
+                                onClick = { navController.navigate("home") }
+                            )
+                            BottomNavigationItem(
+                                icon = { Icon(Icons.Default.ShoppingCart, "") },
+                                label = { Text("Carrinho") },
+                                selected = false,
+                                onClick = {
+                                    if(usuarioLogado != null) navController.navigate("carrinho")
+                                    else navController.navigate("cadastro")
+                                }
+                            )
+                            BottomNavigationItem(
+                                icon = { Icon(Icons.Default.Info, "") },
+                                label = { Text("Sobre") },
+                                selected = false,
+                                onClick = { navController.navigate("sobre") }
+                            )
+                            if (usuarioLogado != null) {
+                                BottomNavigationItem(
+                                    icon = { Icon(Icons.Default.Person, "") },
+                                    label = { Text("Perfil") },
+                                    selected = false,
+                                    onClick = { navController.navigate("cadastro") }
+                                )
+                                BottomNavigationItem(
+                                    icon = { Icon(Icons.Default.ExitToApp, "") },
+                                    label = { Text("Sair") },
+                                    selected = false,
+                                    onClick = {
+                                        usuarioLogado = null
+                                        carrinho.clear()
+                                        navController.navigate("home")
+                                    }
+                                )
                             }
-                        )
+                        }
+                    } else {
+                        // Barra simplificada para o Vendedor sair do sistema
+                        BottomNavigation {
+                            BottomNavigationItem(
+                                icon = { Icon(Icons.Default.List, "") },
+                                label = { Text("Meus Pedidos") },
+                                selected = true,
+                                onClick = { navController.navigate("lista_pedidos") }
+                            )
+                            BottomNavigationItem(
+                                icon = { Icon(Icons.Default.ExitToApp, "") },
+                                label = { Text("Sair") },
+                                selected = false,
+                                onClick = {
+                                    usuarioLogado = null
+                                    navController.navigate("home")
+                                }
+                            )
+                        }
                     }
                 }
-            ) { innerPadding ->
-                NavHost(
-                    navController = navController,
-                    startDestination = "home",
-                    modifier = Modifier.padding(innerPadding)
-                ) {
+            ) { p ->
+                NavHost(navController, "home", Modifier.padding(p)) {
                     composable("home") {
                         HomeScreen(
-                            estaLogado = estaLogado,
-                            onLoginClick = {
-                                if (estaLogado) estaLogado = false
-                                else navController.navigate("cadastro")
-                            },
-                            onAdicionarAoCarrinho = { produto ->
-                                if (estaLogado) {
-                                    val index = carrinho.indexOfFirst { it.produto.id == produto.id }
-
-                                    if (index != -1) {
-                                        // LOGICA DE ATUALIZAÇÃO EM TEMPO REAL:
-                                        // Criamos uma cópia do item com a nova quantidade e substituímos na lista.
-                                        // Isso garante que o Compose perceba a mudança imediatamente.
-                                        val itemExistente = carrinho[index]
-                                        carrinho[index] = itemExistente.copy(quantidade = itemExistente.quantidade + 1)
-                                    } else {
-                                        carrinho.add(ItemCarrinho(produto, 1))
-                                    }
-                                    navController.navigate("carrinho")
-                                } else {
+                            estaLogado = usuarioLogado != null,
+                            onLoginClick = { navController.navigate("cadastro") },
+                            onAdicionarAoCarrinho = { prod ->
+                                if (usuarioLogado == null) {
                                     navController.navigate("cadastro")
+                                } else {
+                                    val item = carrinho.find { it.id == prod.id }
+                                    if (item != null) {
+                                        val idx = carrinho.indexOf(item)
+                                        carrinho[idx] = item.copy(quantidade = item.quantidade + 1)
+                                    } else {
+                                        carrinho.add(ItemCarrinho(prod.id, prod.nome, prod.preco, 1))
+                                    }
                                 }
                             }
                         )
                     }
 
                     composable("cadastro") {
-                        RegisterScreen(onCadastroSucesso = {
-                            estaLogado = true
-                            navController.navigate("home")
-                        })
-                    }
-
-                    composable("carrinho") {
-                        CartScreen(carrinho) {
-                            carrinho.clear()
-                            navController.navigate("home")
+                        RegisterScreen(navController, usuarioLogado) { user ->
+                            usuarioLogado = user
+                            // Lógica de redirecionamento automática baseada no tipo de usuário
+                            if (user.tipo == "vendedor") {
+                                navController.navigate("lista_pedidos")
+                            } else {
+                                navController.navigate("home")
+                            }
                         }
                     }
 
-                    composable("sobre") { AboutScreen() }
-                    composable("contato") { ContactScreen() }
+                    composable("carrinho") {
+                        CartScreen(
+                            carrinho = carrinho,
+                            onAtualizarQtd = { item, op ->
+                                val idx = carrinho.indexOf(item)
+                                if (idx != -1 && item.quantidade + op > 0)
+                                    carrinho[idx] = item.copy(quantidade = item.quantidade + op)
+                            },
+                            onRemover = { carrinho.remove(it) },
+                            onFinalizar = {
+                                // O código da CartScreen agora salva no PedidoRepository antes de chamar onFinalizar
+                                carrinho.clear()
+                                navController.navigate("home")
+                            },
+                            onVoltar = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable("sobre") {
+                        InfoScreens(onVoltar = { navController.popBackStack() })
+                    }
+
+                    // Esta rota chama a tela que criamos (OrdersScreen)
+                    composable("lista_pedidos") {
+                        OrdersScreen()
+                    }
                 }
             }
         }
